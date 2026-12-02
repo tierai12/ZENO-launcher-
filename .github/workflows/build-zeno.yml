@@ -1,0 +1,74 @@
+name: Build ZENO Launcher APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout build workflow
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools and NDK
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.3.13750724"
+          yes | sdkmanager --licenses
+
+      - name: Download ZENO source archive from this repository's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download source-v1 --repo "$GITHUB_REPOSITORY" --pattern "ZENO_LAUNCHER_ANDROID_SOURCE.zip" --dir .
+          mkdir source
+          unzip -q ZENO_LAUNCHER_ANDROID_SOURCE.zip -d source
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/source/Amethyst-Android-1.1.7" >> "$GITHUB_ENV"
+
+      - name: Restore required Git submodules
+        run: |
+          cd "$PROJECT_DIR"
+          git clone --depth 1 https://github.com/MobileGL-Dev/MobileGlues.git MobileGlues
+          mkdir -p app_pojavlauncher/src/main/jni
+          git clone --depth 1 https://github.com/libsdl-org/SDL.git app_pojavlauncher/src/main/jni/SDL
+          git clone --depth 1 https://github.com/libsdl-org/sdl2-compat.git app_pojavlauncher/src/main/jni/sdl2-compat
+
+      - name: Download required OpenJDK runtime artifact
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          workflow: build.yml
+          path: source/Amethyst-Android-1.1.7/app_pojavlauncher/src/main/assets/components/jre
+          workflow_conclusion: completed
+          repo: AngelAuraMC/angelauramc-openjdk-build
+          branch: buildjre8
+          name: jre8-pojav
+
+      - name: Prepare language list
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x scripts/languagelist_updater.sh
+          bash scripts/languagelist_updater.sh
+
+      - name: Build debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew --no-daemon :app_pojavlauncher:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZENO-LAUNCHER-debug-APK
+          path: source/Amethyst-Android-1.1.7/app_pojavlauncher/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
