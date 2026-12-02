@@ -31,8 +31,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download source-v1 --repo "$GITHUB_REPOSITORY" --pattern "ZENO_SOURCE.part-*" --dir .
-          cat ZENO_SOURCE.part-* > ZENO_LAUNCHER_ANDROID_SOURCE.zip
+          mkdir -p wrappers parts
+          gh release download source-v1 --repo "$GITHUB_REPOSITORY" --pattern "ZENO_SOURCE.part-*.zip" --dir wrappers
+          for f in wrappers/ZENO_SOURCE.part-*.zip; do unzip -oq "$f" -d parts; done
+          cat parts/ZENO_SOURCE.part-* > ZENO_LAUNCHER_ANDROID_SOURCE.zip
           unzip -tq ZENO_LAUNCHER_ANDROID_SOURCE.zip
           mkdir source
           unzip -q ZENO_LAUNCHER_ANDROID_SOURCE.zip -d source
